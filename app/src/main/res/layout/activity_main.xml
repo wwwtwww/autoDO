@@ -798,6 +798,8 @@
                     android:background="?android:attr/selectableItemBackground"
                     android:clickable="true"
                     android:focusable="true"
+                    android:screenReaderFocusable="true"
+                    android:contentDescription="@string/card_keepalive_desc"
                     android:paddingHorizontal="20dp">
 
                     <ImageView
@@ -822,6 +824,7 @@
                         android:textColor="@color/text_dark"
                         android:layout_marginStart="16dp"
                         android:layout_marginEnd="8dp"
+                        android:importantForAccessibility="no"
                         app:layout_constraintStart_toEndOf="@id/icon_keepalive"
                         app:layout_constraintTop_toTopOf="parent"
                         app:layout_constraintEnd_toStartOf="@id/switch_keepalive"
@@ -840,6 +843,7 @@
                         android:layout_marginEnd="8dp"
                         android:maxLines="2"
                         android:ellipsize="end"
+                        android:importantForAccessibility="no"
                         app:layout_constraintStart_toEndOf="@id/icon_keepalive"
                         app:layout_constraintTop_toBottomOf="@id/tv_keepalive_title"
                         app:layout_constraintEnd_toStartOf="@id/switch_keepalive"
@@ -851,6 +855,86 @@
                         android:layout_height="wrap_content"
                         android:clickable="false"
                         android:focusable="false"
+                        android:importantForAccessibility="no"
+                        app:layout_constraintEnd_toEndOf="parent"
+                        app:layout_constraintTop_toTopOf="parent"
+                        app:layout_constraintBottom_toBottomOf="parent" />
+                </androidx.constraintlayout.widget.ConstraintLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginStart="76dp"
+                    android:background="@color/divider_light"/>
+
+                <!-- 下班打卡独立开关（与保活行同构：父行 btn_clockout 承接点击，Switch 仅展示态）
+                     Suggestion #12：父行 contentDescription 默认与「已关闭」匹配，Kotlin 侧 bindClockOutSwitch/onResume 会按实际状态刷新 -->
+                <androidx.constraintlayout.widget.ConstraintLayout
+                    android:id="@+id/btn_clockout"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="72dp"
+                    android:paddingVertical="12dp"
+                    android:background="?android:attr/selectableItemBackground"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:screenReaderFocusable="true"
+                    android:contentDescription="@string/card_clockout_desc_off"
+                    android:paddingHorizontal="20dp">
+
+                    <ImageView
+                        android:id="@+id/icon_clockout"
+                        android:layout_width="40dp"
+                        android:layout_height="40dp"
+                        android:background="@drawable/bg_icon_badge"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_clock_out"
+                        app:layout_constraintStart_toStartOf="parent"
+                        app:layout_constraintTop_toTopOf="parent"
+                        app:layout_constraintBottom_toBottomOf="parent" />
+
+                    <TextView
+                        android:id="@+id/tv_clockout_title"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:text="@string/card_title_clockout"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_dark"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginEnd="8dp"
+                        android:importantForAccessibility="no"
+                        app:layout_constraintStart_toEndOf="@id/icon_clockout"
+                        app:layout_constraintTop_toTopOf="parent"
+                        app:layout_constraintEnd_toStartOf="@id/switch_clockout"
+                        app:layout_constraintBottom_toTopOf="@id/tv_clockout_desc"
+                        app:layout_constraintVertical_chainStyle="packed" />
+
+                    <TextView
+                        android:id="@+id/tv_clockout_desc"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:text="@string/card_desc_clockout"
+                        android:textSize="12sp"
+                        android:textColor="@color/text_secondary"
+                        android:layout_marginTop="2dp"
+                        android:layout_marginStart="16dp"
+                        android:layout_marginEnd="8dp"
+                        android:maxLines="2"
+                        android:ellipsize="end"
+                        android:importantForAccessibility="no"
+                        app:layout_constraintStart_toEndOf="@id/icon_clockout"
+                        app:layout_constraintTop_toBottomOf="@id/tv_clockout_title"
+                        app:layout_constraintEnd_toStartOf="@id/switch_clockout"
+                        app:layout_constraintBottom_toBottomOf="parent" />
+
+                    <com.google.android.material.switchmaterial.SwitchMaterial
+                        android:id="@+id/switch_clockout"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:clickable="false"
+                        android:focusable="false"
+                        android:importantForAccessibility="no"
                         app:layout_constraintEnd_toEndOf="parent"
                         app:layout_constraintTop_toTopOf="parent"
                         app:layout_constraintBottom_toBottomOf="parent" />

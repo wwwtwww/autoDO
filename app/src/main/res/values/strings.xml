@@ -37,6 +37,18 @@
     <string name="title_keepalive">前台保活通知</string>
     <string name="desc_keepalive">第二层保活：常驻通知防止进程被挂起，遇打卡遗漏时开启</string>
 
+    <!-- 下班打卡独立开关（主界面卡片行） -->
+    <string name="card_title_clockout">下班打卡</string>
+    <string name="card_desc_clockout">关闭后仅自动上班打卡，不再生成下班闹钟；已进入执行流程的当次不受影响</string>
+    <!-- Suggestion #12：TalkBack 无障碍播报，随开关状态动态切换（父行 btn_clockout.contentDescription） -->
+    <string name="card_clockout_desc_on">下班打卡，已开启</string>
+    <string name="card_clockout_desc_off">下班打卡，已关闭</string>
+    <!-- S#5：前台保活行 TalkBack 无障碍播报 -->
+    <string name="card_keepalive_desc">前台保活通知，防止进程被系统挂起</string>
+    <!-- S#7：保活行 contentDescription 随开关状态动态切换 -->
+    <string name="card_keepalive_desc_on">前台保活通知，已开启</string>
+    <string name="card_keepalive_desc_off">前台保活通知，已关闭</string>
+
     <!-- 权限状态标签（初始值，运行时动态更新） -->
     <string name="status_unauthorized">未授权 🔴</string>
     <string name="status_not_closed">未关闭 🔴</string>
@@ -63,6 +75,9 @@
     <string name="dialog_desc_morning_random">系统将在此时间段内随机选一个时刻自动打卡，建议覆盖正常上班时间。结束时间须晚于开始时间，不支持跨午夜时段（如 23:00 ~ 01:00）。</string>
     <string name="dialog_title_afternoon_random">下班打卡随机时段</string>
     <string name="dialog_desc_afternoon_random">系统将在此时间段内随机选一个时刻自动打卡，建议设在下班后的合理时间。结束时间须晚于开始时间，不支持跨午夜时段（如 23:00 ~ 01:00）。</string>
+    <!-- Suggestion #12（二轮）：弹窗内开关行标题，语义为「启停开关」而非「时段配置」 -->
+    <string name="dialog_title_clockout_toggle">下班打卡开关</string>
+    <string name="dialog_desc_clockout_prereq">提示：下班自动打卡依赖飞书内已开启「下班极速打卡」</string>
     <string name="dialog_range_separator">至</string>
     <string name="default_morning_start">07:30</string>
     <string name="default_morning_end">08:20</string>
@@ -82,6 +97,12 @@
     <string name="toast_keepalive_no_accessibility">⚠️ 保活已开启，但无障碍打卡服务未连接！请同时去开启无障碍，否则打卡无法工作！</string>
     <string name="toast_keepalive_on">前台保活已开启，常驻通知将防止进程被挂起</string>
     <string name="toast_keepalive_off">前台保活已关闭</string>
+    <!-- Warning #4：按今日工作日状态拆分文案，避免 RESTDAY 分支下「正在重新排班」与实际行为不符 -->
+    <string name="toast_clockout_on_workday">下班打卡已开启，今日已重新排班</string>
+    <!-- W#1：UI 手动开启但时段已过，allowCompensate=false 降级到下一工作日保底 -->
+    <string name="toast_clockout_on_workday_passed">下班打卡已开启，今日下班时段已过，将于下一工作日生效</string>
+    <string name="toast_clockout_on_rest">下班打卡已开启，下一工作日将自动排班</string>
+    <string name="toast_clockout_off">下班打卡已关闭，已移除下班闹钟</string>
     <string name="toast_autostart_failed">未能自动打开自启动管理，请在设置中手动开启</string>
     <string name="toast_exception_added">已添加例外规则</string>
     <string name="toast_lock_screen_manual">请手动打开系统锁屏设置</string>
@@ -89,7 +110,8 @@
     <string name="toast_time_config_saved_rest">时间配置已保存，今天为休息日不排班。</string>
 
     <!-- 设置项当前值副标题预览（P1：无需点进弹窗即可确认生效规则） -->
-    <string name="subtitle_config_time">周期：%1$s · 上午 %2$s ~ %3$s / 下午 %4$s ~ %5$s</string>
+    <string name="subtitle_config_time">周期：%1$s · 上班 %2$s ~ %3$s / 下班 %4$s ~ %5$s</string>
+    <string name="subtitle_config_time_clockout_off">周期：%1$s · 上班 %2$s ~ %3$s · %4$s</string>
     <string name="subtitle_exceptions_fmt">已配置 %1$d 个特殊日期</string>
     <string name="subtitle_exceptions_none">未配置，完全按基础周期执行</string>
     <string name="subtitle_logs">查看近期打卡成败与系统调度日志</string>
@@ -138,8 +160,10 @@
     <string name="status_desc_global_not_running">无障碍权限未开启，自动打卡无法工作。请在下方点击开启。</string>
 
     <!-- 状态看板时段胶囊（P1：结构化窗口展示） -->
-    <string name="chip_morning_window">上午窗口 %1$s ~ %2$s</string>
-    <string name="chip_afternoon_window">下午窗口 %1$s ~ %2$s</string>
+    <string name="chip_morning_window">上班窗口 %1$s ~ %2$s</string>
+    <string name="chip_afternoon_window">下班窗口 %1$s ~ %2$s</string>
+    <string name="chip_clockout_disabled">下班已停用</string>
+    <string name="chip_clockout_disabled_sub">不再排下班闹钟</string>
 
     <!-- 补充 Toast 与 Dialog 文案 -->
     <string name="toast_full_screen_notification">请允许全屏通知，否则锁屏时可能无法唤醒打卡界面</string>
@@ -149,8 +173,8 @@
     <string name="toast_no_logs">暂无打卡记录</string>
     <string name="toast_logs_cleared">记录已清空</string>
     <string name="toast_adb_auto_enabled">已通过 ADB 授权自动开启无障碍服务！</string>
-    <string name="toast_save_failed_morning">保存失败：上午打卡结束时间必须晚于开始时间！</string>
-    <string name="toast_save_failed_afternoon">保存失败：下午打卡结束时间必须晚于开始时间！</string>
+    <string name="toast_save_failed_morning">保存失败：上班打卡结束时间必须晚于开始时间！</string>
+    <string name="toast_save_failed_afternoon">保存失败：下班打卡结束时间必须晚于开始时间！</string>
     <string name="toast_read_log_failed">读取日志失败: %1$s</string>
     <string name="dialog_title_logs">历史打卡记录</string>
     <string name="dialog_btn_clear_logs">清空记录</string>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <!-- 下班打卡图标：简约时钟轮廓（圆环 + 时分针）。描边直接取用 @color/primary_blue，
+         不再依赖外部 app:tint——与「tint 被误删即不可见」的架构风险隔离。
+         viewport/尺寸与相邻行的 ic_event 等图标保持一致，避免视觉尺寸不齐。 -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="@color/primary_blue"
+        android:strokeWidth="60"
+        android:pathData="M480,120C281.2,120 120,281.2 120,480C120,678.8 281.2,840 480,840C678.8,840 840,678.8 840,480C840,281.2 678.8,120 480,120Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="@color/primary_blue"
+        android:strokeWidth="60"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M480,270L480,480L620,540" />
+</vector>

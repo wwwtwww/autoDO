@@ -62,8 +62,29 @@ object Constants {
     const val ALARM_SOURCE_DAILY_SETUP_BACKUP = "备链"
     const val ALARM_SOURCE_UNKNOWN = "未知"
 
-    const val REQUEST_CODE_DAILY_SETUP_MAIN = 0          // 凌晨主调度链 requestCode（历史沿用 0）
-    const val REQUEST_CODE_DAILY_SETUP_BACKUP = 5000     // 凌晨备份调度链 requestCode（主链 +15 分钟）
+    // ===== requestCode 基址集中（S#8）=====
+    // 码段地图（PendingIntent 身份 = component + requestCode，extras 无关）：
+    //   0     凌晨主调度链（DailySetupReceiver 主链）
+    //   1001  上班主闹钟
+    //   1002  下班主闹钟
+    //   2000+ 下班延迟重试基址（0-based: 2000, 2001）
+    //   2100+ 上班延迟重试基址（0-based: 2100, 2101）
+    //   3000+ 下班未确认重试基址（1-based: 3001）
+    //   3100+ 上班未确认重试基址（1-based: 3101）
+    //   5000  凌晨备份调度链（DailySetupReceiver 备链，主链 +15 分钟）
+    // 下班撤销集合 clockOutCancelRequestCodes() = {1002, 2000, 2001, 3001}，与上班段 {1001, 2100+, 3100+} 无交集。
+    object RequestCode {
+        const val DAILY_SETUP_MAIN = 0
+        const val CLOCK_IN_MAIN = 1001
+        const val CLOCK_OUT_MAIN = 1002
+        const val DELAYED_RETRY_CLOCK_OUT_BASE = 2000
+        const val DELAYED_RETRY_CLOCK_IN_BASE = 2100
+        const val UNCONFIRMED_RETRY_CLOCK_OUT_BASE = 3000
+        const val UNCONFIRMED_RETRY_CLOCK_IN_BASE = 3100
+        const val DAILY_SETUP_BACKUP = 5000
+    }
+
+    // S#8（五轮）：已删除 @Deprecated 零引用别名 REQUEST_CODE_DAILY_SETUP_MAIN/BACKUP，生产代码统一使用 RequestCode.*
     const val BACKUP_DAILY_SETUP_OFFSET_MINUTES = 15     // 备份调度链与主链的间隔（分钟）
     const val ALARM_PERMISSION_NOTIFICATION_ID = 10004   // 精确闹钟权限失效告警通知ID
     const val WORK_NAME_ALARM_HEALTH_CHECK = "alarm_health_check" // WorkManager 每日健康检查任务名

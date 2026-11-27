@@ -8,3 +8,5 @@
 .externalNativeBuild
 .cxx
 app/build/
+test_output.txt
+build_output.txt

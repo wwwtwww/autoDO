@@ -1,253 +1,306 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- 根元素改为 ScrollView：小屏/大字号下可滚动到最末的「下班打卡随机时段」区块（padding 留在内层，避免滚动后裁切） -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:paddingHorizontal="24dp"
-    android:paddingVertical="16dp"
+    android:fillViewport="true"
     android:background="@color/surface_white">
 
-    <!-- 基础打卡周期标题 -->
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/dialog_title_schedule"
-        android:textStyle="bold"
-        android:textColor="@color/text_dark"
-        android:textSize="15sp"
-        android:layout_marginBottom="4dp"/>
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/dialog_desc_schedule"
-        android:textSize="13sp"
-        android:textColor="@color/text_secondary"
-        android:layout_marginBottom="12dp"
-        android:lineSpacingMultiplier="1.3" />
-
-    <!-- 星期切换小球 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center"
-        android:layout_marginBottom="24dp">
+        android:orientation="vertical"
+        android:paddingHorizontal="24dp"
+        android:paddingVertical="16dp">
 
-        <CheckBox
-            android:id="@+id/cb_mon"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_weight="1"
-            android:button="@null"
-            android:background="@drawable/bg_week_button_touch"
-            android:textColor="@color/color_week_button_text"
-            android:text="@string/week_mon"
-            android:gravity="center"
-            android:textStyle="bold"
-            android:textSize="12sp" />
-
-        <CheckBox
-            android:id="@+id/cb_tue"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_weight="1"
-            android:button="@null"
-            android:background="@drawable/bg_week_button_touch"
-            android:textColor="@color/color_week_button_text"
-            android:text="@string/week_tue"
-            android:gravity="center"
-            android:textStyle="bold"
-            android:textSize="12sp" />
-
-        <CheckBox
-            android:id="@+id/cb_wed"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_weight="1"
-            android:button="@null"
-            android:background="@drawable/bg_week_button_touch"
-            android:textColor="@color/color_week_button_text"
-            android:text="@string/week_wed"
-            android:gravity="center"
-            android:textStyle="bold"
-            android:textSize="12sp" />
-
-        <CheckBox
-            android:id="@+id/cb_thu"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_weight="1"
-            android:button="@null"
-            android:background="@drawable/bg_week_button_touch"
-            android:textColor="@color/color_week_button_text"
-            android:text="@string/week_thu"
-            android:gravity="center"
-            android:textStyle="bold"
-            android:textSize="12sp" />
-
-        <CheckBox
-            android:id="@+id/cb_fri"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_weight="1"
-            android:button="@null"
-            android:background="@drawable/bg_week_button_touch"
-            android:textColor="@color/color_week_button_text"
-            android:text="@string/week_fri"
-            android:gravity="center"
-            android:textStyle="bold"
-            android:textSize="12sp" />
-
-        <CheckBox
-            android:id="@+id/cb_sat"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_weight="1"
-            android:button="@null"
-            android:background="@drawable/bg_week_button_touch"
-            android:textColor="@color/color_week_button_text"
-            android:text="@string/week_sat"
-            android:gravity="center"
-            android:textStyle="bold"
-            android:textSize="12sp" />
-
-        <CheckBox
-            android:id="@+id/cb_sun"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_weight="1"
-            android:button="@null"
-            android:background="@drawable/bg_week_button_touch"
-            android:textColor="@color/color_week_button_text"
-            android:text="@string/week_sun"
-            android:gravity="center"
-            android:textStyle="bold"
-            android:textSize="12sp" />
-    </LinearLayout>
-
-    <!-- 上班时间配置 -->
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/dialog_title_morning_random"
-        android:textStyle="bold"
-        android:textColor="@color/text_dark"
-        android:textSize="15sp"
-        android:layout_marginBottom="4dp"/>
-
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/dialog_desc_morning_random"
-        android:textSize="13sp"
-        android:textColor="@color/text_secondary"
-        android:layout_marginBottom="12dp"
-        android:lineSpacingMultiplier="1.3" />
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:layout_marginBottom="24dp">
-
-        <TextView
-            android:id="@+id/tv_morning_start"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:paddingVertical="12dp"
-            android:background="@drawable/bg_time_picker"
-            android:textSize="20sp"
-            android:textStyle="bold"
-            android:textColor="@color/primary_blue"
-            android:text="@string/default_morning_start"/>
-
+        <!-- 基础打卡周期标题 -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/dialog_range_separator"
-            android:textSize="14sp"
+            android:text="@string/dialog_title_schedule"
+            android:textStyle="bold"
+            android:textColor="@color/text_dark"
+            android:textSize="15sp"
+            android:layout_marginBottom="4dp"/>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/dialog_desc_schedule"
+            android:textSize="13sp"
             android:textColor="@color/text_secondary"
-            android:layout_marginStart="16dp"
-            android:layout_marginEnd="16dp"/>
+            android:layout_marginBottom="12dp"
+            android:lineSpacingMultiplier="1.3" />
 
-        <TextView
-            android:id="@+id/tv_morning_end"
-            android:layout_width="0dp"
+        <!-- 星期切换小球 -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
+            android:orientation="horizontal"
             android:gravity="center"
-            android:paddingVertical="12dp"
-            android:background="@drawable/bg_time_picker"
-            android:textSize="20sp"
-            android:textStyle="bold"
-            android:textColor="@color/primary_blue"
-            android:text="@string/default_morning_end"/>
-    </LinearLayout>
+            android:layout_marginBottom="24dp">
 
-    <!-- 下班时间配置 -->
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="@string/dialog_title_afternoon_random"
-        android:textStyle="bold"
-        android:textColor="@color/text_dark"
-        android:textSize="15sp"
-        android:layout_marginBottom="4dp"/>
+            <CheckBox
+                android:id="@+id/cb_mon"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:button="@null"
+                android:background="@drawable/bg_week_button_touch"
+                android:textColor="@color/color_week_button_text"
+                android:text="@string/week_mon"
+                android:gravity="center"
+                android:textStyle="bold"
+                android:textSize="12sp" />
 
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/dialog_desc_afternoon_random"
-        android:textSize="13sp"
-        android:textColor="@color/text_secondary"
-        android:layout_marginBottom="12dp"
-        android:lineSpacingMultiplier="1.3" />
+            <CheckBox
+                android:id="@+id/cb_tue"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:button="@null"
+                android:background="@drawable/bg_week_button_touch"
+                android:textColor="@color/color_week_button_text"
+                android:text="@string/week_tue"
+                android:gravity="center"
+                android:textStyle="bold"
+                android:textSize="12sp" />
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:layout_marginBottom="12dp">
+            <CheckBox
+                android:id="@+id/cb_wed"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:button="@null"
+                android:background="@drawable/bg_week_button_touch"
+                android:textColor="@color/color_week_button_text"
+                android:text="@string/week_wed"
+                android:gravity="center"
+                android:textStyle="bold"
+                android:textSize="12sp" />
 
-        <TextView
-            android:id="@+id/tv_afternoon_start"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:paddingVertical="12dp"
-            android:background="@drawable/bg_time_picker"
-            android:textSize="20sp"
-            android:textStyle="bold"
-            android:textColor="@color/afternoon_orange"
-            android:text="@string/default_afternoon_start"/>
+            <CheckBox
+                android:id="@+id/cb_thu"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:button="@null"
+                android:background="@drawable/bg_week_button_touch"
+                android:textColor="@color/color_week_button_text"
+                android:text="@string/week_thu"
+                android:gravity="center"
+                android:textStyle="bold"
+                android:textSize="12sp" />
 
+            <CheckBox
+                android:id="@+id/cb_fri"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:button="@null"
+                android:background="@drawable/bg_week_button_touch"
+                android:textColor="@color/color_week_button_text"
+                android:text="@string/week_fri"
+                android:gravity="center"
+                android:textStyle="bold"
+                android:textSize="12sp" />
+
+            <CheckBox
+                android:id="@+id/cb_sat"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:button="@null"
+                android:background="@drawable/bg_week_button_touch"
+                android:textColor="@color/color_week_button_text"
+                android:text="@string/week_sat"
+                android:gravity="center"
+                android:textStyle="bold"
+                android:textSize="12sp" />
+
+            <CheckBox
+                android:id="@+id/cb_sun"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_weight="1"
+                android:button="@null"
+                android:background="@drawable/bg_week_button_touch"
+                android:textColor="@color/color_week_button_text"
+                android:text="@string/week_sun"
+                android:gravity="center"
+                android:textStyle="bold"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- 上班时间配置 -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/dialog_range_separator"
-            android:textSize="14sp"
-            android:textColor="@color/text_secondary"
-            android:layout_marginStart="16dp"
-            android:layout_marginEnd="16dp"/>
+            android:text="@string/dialog_title_morning_random"
+            android:textStyle="bold"
+            android:textColor="@color/text_dark"
+            android:textSize="15sp"
+            android:layout_marginBottom="4dp"/>
 
         <TextView
-            android:id="@+id/tv_afternoon_end"
-            android:layout_width="0dp"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:paddingVertical="12dp"
-            android:background="@drawable/bg_time_picker"
-            android:textSize="20sp"
-            android:textStyle="bold"
-            android:textColor="@color/afternoon_orange"
-            android:text="@string/default_afternoon_end"/>
-    </LinearLayout>
+            android:text="@string/dialog_desc_morning_random"
+            android:textSize="13sp"
+            android:textColor="@color/text_secondary"
+            android:layout_marginBottom="12dp"
+            android:lineSpacingMultiplier="1.3" />
 
-</LinearLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="24dp">
+
+            <TextView
+                android:id="@+id/tv_morning_start"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:paddingVertical="12dp"
+                android:background="@drawable/bg_time_picker"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                android:textColor="@color/primary_blue"
+                android:text="@string/default_morning_start"/>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/dialog_range_separator"
+                android:textSize="14sp"
+                android:textColor="@color/text_secondary"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"/>
+
+            <TextView
+                android:id="@+id/tv_morning_end"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:paddingVertical="12dp"
+                android:background="@drawable/bg_time_picker"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                android:textColor="@color/primary_blue"
+                android:text="@string/default_morning_end"/>
+        </LinearLayout>
+
+        <!-- 下班时间配置 -->
+        <!-- 标题行：整行可点，作为 switch_clockout_dialog 的点击代理（Switch 自身 clickable=false 避免双触发） -->
+        <!-- Suggestion #12（二轮）：行标题改为「开关」语义；静态默认 contentDescription 取关闭态，运行时由 MainActivity 动态刷新 -->
+        <LinearLayout
+            android:id="@+id/row_clockout_toggle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:minHeight="48dp"
+            android:background="?android:attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:screenReaderFocusable="true"
+            android:contentDescription="@string/card_clockout_desc_off"
+            android:layout_marginBottom="4dp">
+
+            <TextView
+                android:id="@+id/dialog_title_clockout_toggle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/dialog_title_clockout_toggle"
+                android:textStyle="bold"
+                android:textColor="@color/text_dark"
+                android:textSize="15sp"
+                android:importantForAccessibility="no" />
+
+            <com.google.android.material.switchmaterial.SwitchMaterial
+                android:id="@+id/switch_clockout_dialog"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:clickable="false"
+                android:focusable="false"
+                android:importantForAccessibility="no"
+                android:layout_marginStart="8dp" />
+        </LinearLayout>
+
+        <!-- Suggestion（二轮复核）：开关行与下班时段之间补回独立的「下班打卡随机时段」小标题，避免原时段标题被开关行顶替 -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/dialog_title_afternoon_random"
+            android:textStyle="bold"
+            android:textColor="@color/text_dark"
+            android:textSize="15sp"
+            android:layout_marginBottom="4dp"/>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/dialog_desc_afternoon_random"
+            android:textSize="13sp"
+            android:textColor="@color/text_secondary"
+            android:layout_marginBottom="12dp"
+            android:lineSpacingMultiplier="1.3" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="12dp">
+
+            <TextView
+                android:id="@+id/tv_afternoon_start"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:paddingVertical="12dp"
+                android:background="@drawable/bg_time_picker"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                android:textColor="@color/afternoon_orange"
+                android:text="@string/default_afternoon_start"/>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/dialog_range_separator"
+                android:textSize="14sp"
+                android:textColor="@color/text_secondary"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"/>
+
+            <TextView
+                android:id="@+id/tv_afternoon_end"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:paddingVertical="12dp"
+                android:background="@drawable/bg_time_picker"
+                android:textSize="20sp"
+                android:textStyle="bold"
+                android:textColor="@color/afternoon_orange"
+                android:text="@string/default_afternoon_end"/>
+        </LinearLayout>
+
+        <!-- 下班打卡的飞书侧前置条件说明（常驻展示：无论开关如何，该前置条件均成立，不依赖 Kotlin 侧控制显隐） -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/dialog_desc_clockout_prereq"
+            android:textSize="12sp"
+            android:textColor="@color/text_secondary"
+            android:lineSpacingMultiplier="1.3" />
+    </LinearLayout>
+</ScrollView>

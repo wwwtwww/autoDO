@@ -32,6 +32,8 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.lark.autoclock.scheduler.ClockScheduler
+import com.lark.autoclock.utils.ClockOutTransitionPolicy
+import com.lark.autoclock.utils.LocalScheduleManager
 import com.lark.autoclock.utils.TimeValidator
 
 class MainActivity : AppCompatActivity() {
@@ -60,6 +62,12 @@ class MainActivity : AppCompatActivity() {
     private val tvAutostartStatus by lazy { findViewById<TextView>(R.id.tv_status_autostart) }
     private val tvSubtitleConfigTime by lazy { findViewById<TextView>(R.id.tv_subtitle_config_time) }
     private val tvSubtitleExceptions by lazy { findViewById<TextView>(R.id.tv_subtitle_exceptions) }
+    // 主界面下班开关引用，供 onResume 重新同步勾选态
+    private var clockOutSwitch: com.google.android.material.switchmaterial.SwitchMaterial? = null
+    // Suggestion #12：父行引用留存，onResume/弹窗回填时需同步刷新 TalkBack 播报的 contentDescription
+    private var clockOutRow: View? = null
+    // S#7：保活行父引用留存，onResume/点击时需同步刷新 TalkBack 播报的 contentDescription
+    private var keepaliveRow: View? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -201,14 +209,17 @@ class MainActivity : AppCompatActivity() {
         // 已重构为与权限行一致的 Switch 列表项：Switch 本身不可点（XML clickable=false），
         // 点击事件完全由外层 keepAliveRow 统一分发，开关仅作为状态展示，避免双监听语义重叠
         val keepAliveRow = findViewById<View>(R.id.btn_keepalive)
+        keepaliveRow = keepAliveRow // S#7：留存父行引用，供 onResume/点击时刷新 TalkBack 播报
         val keepAliveSwitch = findViewById<com.google.android.material.switchmaterial.SwitchMaterial>(R.id.switch_keepalive)
         keepAliveSwitch.isChecked = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getBoolean(KEY_KEEPALIVE_ENABLED, false)
+        updateKeepaliveRowDescription(keepAliveRow, keepAliveSwitch.isChecked) // S#7：初始化时设置 contentDescription
         val toggleKeepAlive = {
             val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val newState = !prefs.getBoolean(KEY_KEEPALIVE_ENABLED, false)
             prefs.edit().putBoolean(KEY_KEEPALIVE_ENABLED, newState).apply()
             keepAliveSwitch.isChecked = newState
+            updateKeepaliveRowDescription(keepAliveRow, newState) // S#7：点击时刷新 TalkBack 播报
 
             if (newState) {
                 androidx.core.content.ContextCompat.startForegroundService(
@@ -227,6 +238,9 @@ class MainActivity : AppCompatActivity() {
             }
         }
         keepAliveRow.setOnClickListener { toggleKeepAlive() }
+
+        // 9.5 下班打卡独立开关（与保活开关同构：父行 btn_clockout 承接点击，Switch 仅展示）
+        bindClockOutSwitch()
 
         // 10. 悬浮窗权限行：点击整行直接跳转授权页（原为纯展示行，状态异常时点击无反应）
         findViewById<View>(R.id.layout_overlay).setOnClickListener {
@@ -459,6 +473,9 @@ class MainActivity : AppCompatActivity() {
         // 刷新设置项当前值副标题预览，无需点进弹窗即可确认生效规则
         updateConfigPreviews()
 
+        // 弹窗内可能改过下班开关，回主界面重新同步开关勾选态，避免串状态
+        syncClockOutSwitch()
+
         // 检查自启动设置返回后的确认弹窗
         if (pendingAutostartCheck) {
             pendingAutostartCheck = false
@@ -639,6 +656,100 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * 下班打卡主界面独立开关接线（严格参照前台保活开关样板）。
+     * Switch 本身不可点（XML clickable=false/focusable=false），点击由父行 btn_clockout 分发；
+     * Kotlin 侧不给 Switch 加 setOnClickListener，避免双触发。
+     */
+    private fun bindClockOutSwitch() {
+        val row = findViewById<View>(R.id.btn_clockout)
+        val sw = findViewById<com.google.android.material.switchmaterial.SwitchMaterial>(R.id.switch_clockout)
+        clockOutSwitch = sw
+        clockOutRow = row
+        val initialState = LocalScheduleManager.isClockOutEnabled(this)
+        sw.isChecked = initialState
+        updateClockOutRowDescription(row, initialState)
+        row.setOnClickListener {
+            // Critical #1：旧值快照 + 跃迁判定走 ClockOutTransitionPolicy，与弹窗路径共享同一契约，
+            // 保证「无变更」情况（理论不应发，但防未来重入分发改为直接写当前值）不会误拆上班重试链。
+            val wasEnabled = LocalScheduleManager.isClockOutEnabled(this)
+            val newState = !wasEnabled
+            // setClockOutEnabled 内部仅在真正跃迁时落盘并写调度日志（S8：热路径不再刷日志）
+            LocalScheduleManager.setClockOutEnabled(this, newState)
+            sw.isChecked = newState
+            updateClockOutRowDescription(row, newState)
+
+            val todayStatus = LocalScheduleManager.getTodayWorkdayStatus(this)
+            // Critical 1（五轮）：decision 改为可空，区分「未排班/未跃迁」与真实 SKIP
+            var decision: ClockScheduler.ArmDecision? = null
+            if (ClockOutTransitionPolicy.shouldScheduleOnTransition(wasEnabled, newState)) {
+                // OFF→ON 跃迁：
+                // - 工作日：只重排今日下班 1002（armClockOutToday），绝不触碰上班 1001；
+                //   armClockOutToday 内部已用下班专用函数补排下一工作日 1002（completed/permission/COMPENSATE降级/SKIP 均自愈）。
+                // - RESTDAY：走 scheduleNextWorkdayClockInInAdvance 补排下一工作日 1001+1002，
+                //   避免依赖下一次 00:30 DailySetup 被 Doze 吞掉造成永久漏排。
+                if (todayStatus == LocalScheduleManager.WorkdayStatus.WORKDAY) {
+                    // W#1：UI 手动开启不允许即时补打卡（allowCompensate=false），时段已过则降级到下一工作日
+                    // S#9：捕获返回值，用于 Toast 文案选择
+                    decision = ClockScheduler.armClockOutToday(this, allowCompensate = false)
+                    // Warning #3（四轮）+ S#5：重复补排已删除——armClockOutToday 内部已改用
+                    // scheduleNextWorkdayClockOutInAdvance 自愈（completed/permission/COMPENSATE降级/SKIP 兜底），
+                    // 外部不再补调，避免同一次点击双抽双覆盖。
+                } else {
+                    // RESTDAY OFF→ON：补排下一工作日 1001+1002（符合「休息日开启重排下一工作日 1001+1002」既有承诺）
+                    ClockScheduler.scheduleNextWorkdayClockInInAdvance(this)
+                    decision = ClockScheduler.ArmDecision.NEXT_WORKDAY
+                }
+            } else if (ClockOutTransitionPolicy.shouldCancelOnTransition(wasEnabled, newState)) {
+                // ON→OFF 跃迁：撤销当日与已预排的下一工作日 1002 及下班重试链；休息日同样需撤销，故不依赖 WORKDAY
+                ClockScheduler.cancelClockOutAlarms(this)
+            }
+
+            // Critical 1（五轮）：Toast 文案按「开关方向 + 工作日/休息日 + decision」三维度统一选择，
+            // 抽纯函数 resolveClockOutToastKey 解耦 R.string 依赖，单测可钉死真值表。
+            val isWorkday = todayStatus == LocalScheduleManager.WorkdayStatus.WORKDAY
+            val toastKey = ClockScheduler.resolveClockOutToastKey(newState, isWorkday, decision)
+            val toastRes = when (toastKey) {
+                ClockScheduler.ClockOutToastKey.OFF -> R.string.toast_clockout_off
+                ClockScheduler.ClockOutToastKey.ON_REST -> R.string.toast_clockout_on_rest
+                ClockScheduler.ClockOutToastKey.ON_WORKDAY_SCHEDULE -> R.string.toast_clockout_on_workday
+                ClockScheduler.ClockOutToastKey.ON_WORKDAY_PASSED -> R.string.toast_clockout_on_workday_passed
+            }
+            Toast.makeText(this, getString(toastRes), Toast.LENGTH_LONG).show()
+
+            updateStatusAndPermissionsUI()
+            updateConfigPreviews()
+        }
+    }
+
+    /** onResume 重新同步主界面开关勾选态与无障碍播报文案（弹窗内可能已改过状态；Dialog 关闭后 onResume 也会刷新，此处主动刷新是为消除 dismiss→onResume 间短暂陈旧） */
+    private fun syncClockOutSwitch() {
+        val enabled = LocalScheduleManager.isClockOutEnabled(this)
+        clockOutSwitch?.isChecked = enabled
+        clockOutRow?.let { updateClockOutRowDescription(it, enabled) }
+        // S#7：onResume 同步刷新保活行 contentDescription
+        keepaliveRow?.let { updateKeepaliveRowDescription(it, getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_KEEPALIVE_ENABLED, false)) }
+    }
+
+    /**
+     * Suggestion #12：btn_clockout 行整体承载 clickable，Switch 只是视觉组件（clickable=false/focusable=false）；
+     * TalkBack 用户点击行时仅播报标题不含开关状态，因此行级 contentDescription 必须随状态刷新。
+     */
+    private fun updateClockOutRowDescription(row: View, enabled: Boolean) {
+        row.contentDescription = getString(
+            if (enabled) R.string.card_clockout_desc_on else R.string.card_clockout_desc_off
+        )
+    }
+
+    /**
+     * S#7：保活行 contentDescription 随开关状态动态切换，与 updateClockOutRowDescription 同构。
+     */
+    private fun updateKeepaliveRowDescription(row: View, enabled: Boolean) {
+        row.contentDescription = getString(
+            if (enabled) R.string.card_keepalive_desc_on else R.string.card_keepalive_desc_off
+        )
+    }
+
     private fun showTimeConfigDialog() {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val view = LayoutInflater.from(this).inflate(R.layout.dialog_time_config, null)
@@ -651,23 +762,35 @@ class MainActivity : AppCompatActivity() {
         val cbSat = view.findViewById<android.widget.CheckBox>(R.id.cb_sat)
         val cbSun = view.findViewById<android.widget.CheckBox>(R.id.cb_sun)
         
-        cbMon.isChecked = prefs.getBoolean("cycle_mon", true)
-        cbTue.isChecked = prefs.getBoolean("cycle_tue", true)
-        cbWed.isChecked = prefs.getBoolean("cycle_wed", true)
-        cbThu.isChecked = prefs.getBoolean("cycle_thu", true)
-        cbFri.isChecked = prefs.getBoolean("cycle_fri", true)
-        cbSat.isChecked = prefs.getBoolean("cycle_sat", false)
-        cbSun.isChecked = prefs.getBoolean("cycle_sun", false)
+        cbMon.isChecked = prefs.getBoolean(LocalScheduleManager.KEY_CYCLE_MON, LocalScheduleManager.getCycleDefault(0))
+        cbTue.isChecked = prefs.getBoolean(LocalScheduleManager.KEY_CYCLE_TUE, LocalScheduleManager.getCycleDefault(1))
+        cbWed.isChecked = prefs.getBoolean(LocalScheduleManager.KEY_CYCLE_WED, LocalScheduleManager.getCycleDefault(2))
+        cbThu.isChecked = prefs.getBoolean(LocalScheduleManager.KEY_CYCLE_THU, LocalScheduleManager.getCycleDefault(3))
+        cbFri.isChecked = prefs.getBoolean(LocalScheduleManager.KEY_CYCLE_FRI, LocalScheduleManager.getCycleDefault(4))
+        cbSat.isChecked = prefs.getBoolean(LocalScheduleManager.KEY_CYCLE_SAT, LocalScheduleManager.getCycleDefault(5))
+        cbSun.isChecked = prefs.getBoolean(LocalScheduleManager.KEY_CYCLE_SUN, LocalScheduleManager.getCycleDefault(6))
 
         val tvMStart = view.findViewById<TextView>(R.id.tv_morning_start)
         val tvMEnd = view.findViewById<TextView>(R.id.tv_morning_end)
         val tvAStart = view.findViewById<TextView>(R.id.tv_afternoon_start)
         val tvAEnd = view.findViewById<TextView>(R.id.tv_afternoon_end)
 
-        tvMStart.text = prefs.getString("morning_start", Constants.DEFAULT_MORNING_START)
-        tvMEnd.text = prefs.getString("morning_end", Constants.DEFAULT_MORNING_END)
-        tvAStart.text = prefs.getString("afternoon_start", Constants.DEFAULT_AFTERNOON_START)
-        tvAEnd.text = prefs.getString("afternoon_end", Constants.DEFAULT_AFTERNOON_END)
+        tvMStart.text = LocalScheduleManager.getTimeConfig(this, LocalScheduleManager.KEY_MORNING_START)
+        tvMEnd.text = LocalScheduleManager.getTimeConfig(this, LocalScheduleManager.KEY_MORNING_END)
+        tvAStart.text = LocalScheduleManager.getTimeConfig(this, LocalScheduleManager.KEY_AFTERNOON_START)
+        tvAEnd.text = LocalScheduleManager.getTimeConfig(this, LocalScheduleManager.KEY_AFTERNOON_END)
+
+        // 下班打卡开关（弹窗内）：初值取当前状态；标题行 row_clockout_toggle 作为点击代理
+        val swClockOut = view.findViewById<com.google.android.material.switchmaterial.SwitchMaterial>(R.id.switch_clockout_dialog)
+        swClockOut.isChecked = LocalScheduleManager.isClockOutEnabled(this)
+        // Warning（二轮复核）：弹窗开关行的 contentDescription 必须随勾选态刷新，
+        // 否则 TalkBack 始终误报 XML 静态默认的「已关闭」（isClockOutEnabled 默认 true 时视觉为开启）。
+        val rowClockOut = view.findViewById<View>(R.id.row_clockout_toggle)
+        updateClockOutRowDescription(rowClockOut, swClockOut.isChecked)
+        rowClockOut.setOnClickListener {
+            swClockOut.isChecked = !swClockOut.isChecked
+            updateClockOutRowDescription(rowClockOut, swClockOut.isChecked)
+        }
 
         val setupTimePicker = { tv: TextView ->
             tv.setOnClickListener {
@@ -705,39 +828,82 @@ class MainActivity : AppCompatActivity() {
                 val aStartStr = tvAStart.text.toString()
                 val aEndStr = tvAEnd.text.toString()
 
+                // W7：下班开关落盘（及配套撤销闹钟）提到时段校验之前。
+                // 存量跨午夜时段会让下方 isValidSameDayRange 早退，若开关落盘在其后将被静默丢弃（用户「关不掉」）。
+                // Critical #1：撤销动作必须绑定真实 ON→OFF 跃迁。旧值快照 + ClockOutTransitionPolicy
+                // 保证「原本 OFF + 仅改时段 + 保存」这种无变更路径不再触发 cancelClockOutAlarms，
+                // 避免无跃迁 cancel 抹掉已预排的下一工作日 1002、无跃迁 schedule 重抽下一工作日 1001。
+                val clockOutWasEnabled = LocalScheduleManager.isClockOutEnabled(this)
+                val clockOutFinal = swClockOut.isChecked
+                LocalScheduleManager.setClockOutEnabled(this, clockOutFinal)
+                if (ClockOutTransitionPolicy.shouldCancelOnTransition(clockOutWasEnabled, clockOutFinal)) {
+                    ClockScheduler.cancelClockOutAlarms(this)
+                }
+
+                // 时段校验失败时的统一收尾（收敛为一处 lambda，避免两个早退分支复制粘贴漂移）：
+                // 刷新回显 → 仅 OFF→ON 跃迁时按工作日/休息日分流补排（与 bindClockOutSwitch 同一契约）→ 弹提示。
+                // 补齐 W7 早退分支「只落盘不排班」的缺口：防止看板/副标题显示已开启、但当天没有任何 1002。
+                val finalizeInvalidRange = { toastRes: Int ->
+                    syncClockOutSwitch(); updateStatusAndPermissionsUI(); updateConfigPreviews()
+                    // Critical #1 + Warning #2（二轮）：按目标状态 clockOutFinal 判定会让「工作日 + 开关原本
+                    // ON + 时段非法保存」重走 armClockOutToday 重抽 1002，触发 COMPENSATE 误补打；改走跃迁
+                    // 契约后仅 OFF→ON 才补排。RESTDAY 时补排下一工作日 1002，与主路径（下方 else 分支）保持一致。
+                    if (ClockOutTransitionPolicy.shouldScheduleOnTransition(clockOutWasEnabled, clockOutFinal)) {
+                        if (LocalScheduleManager.getTodayWorkdayStatus(this) == LocalScheduleManager.WorkdayStatus.WORKDAY) {
+                            // W#1：弹窗内保存同样禁止即时补打
+                            // S#9：捕获返回值（弹窗保存路径暂不用于 Toast，仅消除重复补排）
+                            ClockScheduler.armClockOutToday(this, allowCompensate = false)
+                            // Warning #3（四轮）+ S#5：重复补排已删除——armClockOutToday 内部已自愈
+                        } else {
+                            ClockScheduler.scheduleNextWorkdayClockInInAdvance(this)
+                        }
+                    }
+                    Toast.makeText(this, getString(toastRes), Toast.LENGTH_LONG).show()
+                }
+
                 // 时间校验已提取为 TimeValidator 纯函数（可单元测试）：同日时段，不支持跨午夜
                 if (!TimeValidator.isValidSameDayRange(mStartStr, mEndStr)) {
-                    Toast.makeText(this, getString(R.string.toast_save_failed_morning), Toast.LENGTH_LONG).show()
+                    // 时段无效：开关已落盘生效，仍单独提示并刷新回显，避免用户误以为「关不掉」
+                    finalizeInvalidRange(R.string.toast_save_failed_morning)
                     return@setPositiveButton
                 }
                 if (!TimeValidator.isValidSameDayRange(aStartStr, aEndStr)) {
-                    Toast.makeText(this, getString(R.string.toast_save_failed_afternoon), Toast.LENGTH_LONG).show()
+                    finalizeInvalidRange(R.string.toast_save_failed_afternoon)
                     return@setPositiveButton
                 }
 
                 prefs.edit()
-                    .putBoolean("cycle_mon", cbMon.isChecked)
-                    .putBoolean("cycle_tue", cbTue.isChecked)
-                    .putBoolean("cycle_wed", cbWed.isChecked)
-                    .putBoolean("cycle_thu", cbThu.isChecked)
-                    .putBoolean("cycle_fri", cbFri.isChecked)
-                    .putBoolean("cycle_sat", cbSat.isChecked)
-                    .putBoolean("cycle_sun", cbSun.isChecked)
-                    .putString("morning_start", mStartStr)
-                    .putString("morning_end", mEndStr)
-                    .putString("afternoon_start", aStartStr)
-                    .putString("afternoon_end", aEndStr)
+                    .putBoolean(LocalScheduleManager.KEY_CYCLE_MON, cbMon.isChecked)
+                    .putBoolean(LocalScheduleManager.KEY_CYCLE_TUE, cbTue.isChecked)
+                    .putBoolean(LocalScheduleManager.KEY_CYCLE_WED, cbWed.isChecked)
+                    .putBoolean(LocalScheduleManager.KEY_CYCLE_THU, cbThu.isChecked)
+                    .putBoolean(LocalScheduleManager.KEY_CYCLE_FRI, cbFri.isChecked)
+                    .putBoolean(LocalScheduleManager.KEY_CYCLE_SAT, cbSat.isChecked)
+                    .putBoolean(LocalScheduleManager.KEY_CYCLE_SUN, cbSun.isChecked)
                     .apply()
-                
-                // 重新下发闹钟
-                val status = com.lark.autoclock.utils.LocalScheduleManager.getTodayWorkdayStatus(this)
-                if (status == com.lark.autoclock.utils.LocalScheduleManager.WorkdayStatus.WORKDAY) {
-                    ClockScheduler.scheduleTodayClockActions(this)
+                LocalScheduleManager.putTimeConfig(this, LocalScheduleManager.KEY_MORNING_START, mStartStr)
+                LocalScheduleManager.putTimeConfig(this, LocalScheduleManager.KEY_MORNING_END, mEndStr)
+                LocalScheduleManager.putTimeConfig(this, LocalScheduleManager.KEY_AFTERNOON_START, aStartStr)
+                LocalScheduleManager.putTimeConfig(this, LocalScheduleManager.KEY_AFTERNOON_END, aEndStr)
+
+                // Warning 2（五轮）：弹窗有效保存路径传 allowCompensate=false，UI 手动保存一律不即时补打
+                val status = LocalScheduleManager.getTodayWorkdayStatus(this)
+                if (status == LocalScheduleManager.WorkdayStatus.WORKDAY) {
+                    ClockScheduler.scheduleTodayClockActions(this, allowCompensate = false)
+                    // S#5（四轮）+ Warning #3：重复补排已删除——scheduleTodayClockActions 内部的 armClockOutToday
+                    // 已改用 scheduleNextWorkdayClockOutInAdvance 自愈（completed/permission/COMPENSATE降级/SKIP 兜底），
+                    // 外部不再补调，避免同一次点击双抽双覆盖。
                     Toast.makeText(this, getString(R.string.toast_time_config_saved_scheduled), Toast.LENGTH_SHORT).show()
                 } else {
+                    // Warning #3：RESTDAY + OFF→ON 跃迁时补排下一工作日 1002，避免本次开启要等到
+                    // 下一次 00:30 DailySetupReceiver（可能被 Doze 吞掉）才生效。
+                    if (ClockOutTransitionPolicy.shouldScheduleOnTransition(clockOutWasEnabled, clockOutFinal)) {
+                        ClockScheduler.scheduleNextWorkdayClockInInAdvance(this)
+                    }
                     Toast.makeText(this, getString(R.string.toast_time_config_saved_rest), Toast.LENGTH_SHORT).show()
                 }
-                // 弹窗保存后立即刷新主看板与副标题预览（Dialog 关闭不触发 onResume）
+                // 弹窗保存后立即刷新主看板与副标题预览（Dialog 关闭后 onResume 也会刷新；此处主动刷新是为消除 dismiss→onResume 间短暂陈旧）
+                syncClockOutSwitch()
                 updateStatusAndPermissionsUI()
                 updateConfigPreviews()
             }
@@ -751,12 +917,18 @@ class MainActivity : AppCompatActivity() {
     private fun updateConfigPreviews() {
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-        val mStart = prefs.getString("morning_start", Constants.DEFAULT_MORNING_START) ?: Constants.DEFAULT_MORNING_START
-        val mEnd = prefs.getString("morning_end", Constants.DEFAULT_MORNING_END) ?: Constants.DEFAULT_MORNING_END
-        val aStart = prefs.getString("afternoon_start", Constants.DEFAULT_AFTERNOON_START) ?: Constants.DEFAULT_AFTERNOON_START
-        val aEnd = prefs.getString("afternoon_end", Constants.DEFAULT_AFTERNOON_END) ?: Constants.DEFAULT_AFTERNOON_END
-        tvSubtitleConfigTime.text =
+        val mStart = LocalScheduleManager.getTimeConfig(this, LocalScheduleManager.KEY_MORNING_START)
+        val mEnd = LocalScheduleManager.getTimeConfig(this, LocalScheduleManager.KEY_MORNING_END)
+        val aStart = LocalScheduleManager.getTimeConfig(this, LocalScheduleManager.KEY_AFTERNOON_START)
+        val aEnd = LocalScheduleManager.getTimeConfig(this, LocalScheduleManager.KEY_AFTERNOON_END)
+        tvSubtitleConfigTime.text = if (LocalScheduleManager.isClockOutEnabled(this)) {
             getString(R.string.subtitle_config_time, weekSummary(prefs), mStart, mEnd, aStart, aEnd)
+        } else {
+            // 下班已停用：走专用 4 占位字符串（保留「周期：」前缀与「上班 … ~ …」措辞），不在 Kotlin 硬编码 " · "
+            // clockOutSuffix 仅停用态需要，移入本分支避免启用态无谓计算
+            val clockOutSuffix = getString(R.string.chip_clockout_disabled)
+            getString(R.string.subtitle_config_time_clockout_off, weekSummary(prefs), mStart, mEnd, clockOutSuffix)
+        }
 
         val exceptionCount = com.lark.autoclock.utils.LocalScheduleManager.getAllExceptions(this).size
         tvSubtitleExceptions.text =
@@ -769,22 +941,18 @@ class MainActivity : AppCompatActivity() {
      * 默认值与 showTimeConfigDialog 保持一致：周一至周五开启，周末关闭。
      */
     private fun weekSummary(prefs: android.content.SharedPreferences): String {
-        val weekLabels = listOf(
-            "cycle_mon" to getString(R.string.week_mon),
-            "cycle_tue" to getString(R.string.week_tue),
-            "cycle_wed" to getString(R.string.week_wed),
-            "cycle_thu" to getString(R.string.week_thu),
-            "cycle_fri" to getString(R.string.week_fri),
-            "cycle_sat" to getString(R.string.week_sat),
-            "cycle_sun" to getString(R.string.week_sun)
+        // 键与默认值统一取自 LocalScheduleManager（cycleKeys / getCycleDefault），不再散落裸字面量
+        val labels = listOf(
+            getString(R.string.week_mon), getString(R.string.week_tue), getString(R.string.week_wed),
+            getString(R.string.week_thu), getString(R.string.week_fri), getString(R.string.week_sat),
+            getString(R.string.week_sun)
         )
-        val defaults = listOf(true, true, true, true, true, false, false)
-        val selected = weekLabels.mapIndexed { i, (key, label) ->
-            if (prefs.getBoolean(key, defaults[i])) label else null
+        val selected = LocalScheduleManager.cycleKeys.mapIndexed { i, key ->
+            if (prefs.getBoolean(key, LocalScheduleManager.getCycleDefault(i))) labels[i] else null
         }.filterNotNull()
         return when {
             selected.size == 7 -> getString(R.string.week_summary_everyday)
-            selected == weekLabels.take(5).map { it.second } -> getString(R.string.week_summary_workday)
+            selected == labels.take(5) -> getString(R.string.week_summary_workday)
             selected.isEmpty() -> getString(R.string.week_summary_none)
             else -> selected.joinToString("、")
         }
@@ -860,10 +1028,10 @@ class MainActivity : AppCompatActivity() {
             val status = com.lark.autoclock.utils.LocalScheduleManager.getTodayWorkdayStatus(this)
             if (status == com.lark.autoclock.utils.LocalScheduleManager.WorkdayStatus.WORKDAY) {
                 // 与 Constants 中共享的默认时段一致
-                val mStart = prefs.getString("morning_start", Constants.DEFAULT_MORNING_START) ?: Constants.DEFAULT_MORNING_START
-                val mEnd = prefs.getString("morning_end", Constants.DEFAULT_MORNING_END) ?: Constants.DEFAULT_MORNING_END
-                val aStart = prefs.getString("afternoon_start", Constants.DEFAULT_AFTERNOON_START) ?: Constants.DEFAULT_AFTERNOON_START
-                val aEnd = prefs.getString("afternoon_end", Constants.DEFAULT_AFTERNOON_END) ?: Constants.DEFAULT_AFTERNOON_END
+                val mStart = LocalScheduleManager.getTimeConfig(this, LocalScheduleManager.KEY_MORNING_START)
+                val mEnd = LocalScheduleManager.getTimeConfig(this, LocalScheduleManager.KEY_MORNING_END)
+                val aStart = LocalScheduleManager.getTimeConfig(this, LocalScheduleManager.KEY_AFTERNOON_START)
+                val aEnd = LocalScheduleManager.getTimeConfig(this, LocalScheduleManager.KEY_AFTERNOON_END)
                 tvGlobalStatus.text = getString(R.string.status_global_scheduled)
                 tvGlobalStatus.setTextColor(getColor(R.color.success_green))
                 tvGlobalStatusDesc.text = getString(R.string.status_desc_global_scheduled)
@@ -878,11 +1046,26 @@ class MainActivity : AppCompatActivity() {
                     mEnd,
                     isMorningDone
                 )
-                chipAfternoon.text = formatChipText(
-                    getString(R.string.chip_afternoon_window, aStart, aEnd),
-                    aEnd,
-                    isAfternoonDone
-                )
+                // Warning #5：chipAfternoon 三态优先级 —— 已完成 > 已停用 > 待触发。
+                // 今日已成功打卡时，即便用户之后关闭开关也必须保留「今日已完成 ✅」，
+                // 避免与 ScheduleLogger 历史日志相互矛盾、误导用户是否补打。
+                val isClockOutEnabledNow = LocalScheduleManager.isClockOutEnabled(this)
+                chipAfternoon.text = when {
+                    isAfternoonDone -> formatChipText(
+                        getString(R.string.chip_afternoon_window, aStart, aEnd),
+                        aEnd,
+                        true
+                    )
+                    !isClockOutEnabledNow -> formatDisabledChip(
+                        getString(R.string.chip_clockout_disabled),
+                        getString(R.string.chip_clockout_disabled_sub)
+                    )
+                    else -> formatChipText(
+                        getString(R.string.chip_afternoon_window, aStart, aEnd),
+                        aEnd,
+                        false
+                    )
+                }
                 layoutStatusChips.visibility = View.VISIBLE
             } else {
                 tvGlobalStatus.text = getString(R.string.status_global_rest)
@@ -944,6 +1127,19 @@ class MainActivity : AppCompatActivity() {
             endIndex,
             Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
         )
+        return spannable
+    }
+
+    /**
+     * 停用态胶囊（下班开关关闭）：与 formatChipText 一致输出两行、保持两胶囊等高，
+     * 但两行均为次级文字色，不参与「已完成/已过点」状态着色，避免误导。
+     */
+    private fun formatDisabledChip(mainText: String, subText: String): SpannableString {
+        val fullText = "$mainText\n$subText"
+        val spannable = SpannableString(fullText)
+        val secondary = getColor(R.color.text_secondary)
+        spannable.setSpan(ForegroundColorSpan(secondary), 0, mainText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        spannable.setSpan(ForegroundColorSpan(secondary), mainText.length + 1, fullText.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         return spannable
     }
 
